@@ -16,7 +16,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.integrate import quad
 import time
-import math
 
 # ============================================================
 # 1 PARAMETROS DE ENTRADA
@@ -62,7 +61,6 @@ for J in range(1, M):
 
 AMI = np.full((N, M), 0.066)
 
-# Valor de Gama para a malha toda:
 fator = C**2 / (R**2 * AMI[0, 0] * OMEGA)
 GM = (6.0 * AMI[0, 0] * OMEGA / PA) * (R / C)**2
 
@@ -103,15 +101,14 @@ NITER = 0
 NPASS = 100
 RESMAX = 0.00001
 MAXIT = 100000
-
 RESOR = 10.0
 
-# Pre-allocate arrays used inside the loop
+# Pre-allocate arrays
 AKP = np.zeros((N, M))
 AKW = np.zeros((N, M))
 AKE_coeff = np.zeros((N, M))
 AKN = np.zeros((N, M))
-AKS = np.zeros((N, M))
+AKS_coeff = np.zeros((N, M))
 FIOLD = np.zeros((N, M))
 FINEW = np.zeros((N, M))
 FNEW = np.zeros((N, M))
@@ -170,9 +167,9 @@ while NITER < 500:
     if NITER > MAXIT:
         break
 
-    # ================================================================
+    # ============================================================
     # CALCULO DAS ALTURAS ENTRE ZERO E H
-    # ================================================================
+    # ============================================================
     for K in range(O):
         for I in range(N):
             H3D_val = HP[I] / O
@@ -180,39 +177,25 @@ while NITER < 500:
             HH3D[I, 0] = HE[I] / O
             HH3D[I, O - 1] = HW[I]
 
-    # ================================================================
+    # ============================================================
     # CALCULO DA VISCOSIDADE NI (HERSCHEL-BULKLEY)
-    # ================================================================
+    # ============================================================
 
     if NITER < 200:
+        # --------------------------------------------------------
         # 1a. PARTE: SOLUCAO INICIALIZACAO COMO NEWTONIANO
+        # --------------------------------------------------------
 
-        # CALCULO DE f1:
+        # f1 a f5
         for I in range(N):
             for J in range(M):
                 F_1[I, J] = HH3D[I, O - 1]**2 / (2.0 * AMI[I, J])
-
-        # CALCULO DE f2:
-        for I in range(N):
-            for J in range(M):
                 F_2[I, J] = HH3D[I, O - 1] / AMI[I, J]
-
-        # CALCULO DE f3:
-        for I in range(N):
-            for J in range(M):
                 F_3[I, J] = F_2[I, J] + (F_1[I, J] / F_2[I, J]) * F_2[I, J]
-
-        # CALCULO DE f4:
-        for I in range(N):
-            for J in range(M):
                 F_4[I, J] = (HH3D[I, O - 1]**3) / 12.0 * AMI[I, J]
-
-        # CALCULO DE f5:
-        for I in range(N):
-            for J in range(M):
                 F_5[I, J] = HH3D[I, O - 1] / 2.0
 
-        # CALCULO DE GAMA-PONTO
+        # GAMA-PONTO
         for I in range(N):
             for J in range(M):
                 termo01[I, J] = (FI[I, J] / DTETA) * (F_4[I, J] + F_4[I, J] / 2.0) + (Us / F_4[I, J])
@@ -220,7 +203,7 @@ while NITER < 500:
                 termo03[I, J] = (termo01[I, J]**2 + termo02[I, J]**2) / (AMI[I, J]**2)
                 GM_PO1[I, J] = np.sqrt(termo03[I, J])
 
-        # COEFICIENTES AK
+        # NI_GM
         for I in range(N):
             for J in range(M):
                 gm_val = GM_PO1[I, J]
@@ -229,38 +212,28 @@ while NITER < 500:
                 else:
                     NI_GM[I, J] = (TAU_0 + ka * (gm_val**EXP_N - (TAU_0 / AMI[I, J])**EXP_N)) / gm_val
 
+        # COEFICIENTES AK
         for I in range(1, N - 1):
             for J in range(1, M - 1):
                 AKP[I, J] = F_4[I, J]
                 AKW[I, J] = (2.0 * F_4[I - 1, J] * F_4[I, J]) / (F_4[I - 1, J] + F_4[I, J])
                 AKE_coeff[I, J] = (2.0 * F_4[I + 1, J] * F_4[I, J]) / (F_4[I + 1, J] + F_4[I, J])
                 AKN[I, J] = (2.0 * F_4[I, J + 1] * F_4[I, J]) / (F_4[I, J + 1] + F_4[I, J])
-                AKS[I, J] = (2.0 * F_4[I, J - 1] * F_4[I, J]) / (F_4[I, J - 1] + F_4[I, J])
+                AKS_coeff[I, J] = (2.0 * F_4[I, J - 1] * F_4[I, J]) / (F_4[I, J - 1] + F_4[I, J])
 
         # CORRECOES DAS BORDAS AK
         for I in range(1, N - 1):
-            AKP[I, 0] = AKP[I, 1]
-            AKP[I, M - 1] = AKP[I, M - 2]
-            AKE_coeff[I, 0] = AKE_coeff[I, 1]
-            AKE_coeff[I, M - 1] = AKE_coeff[I, M - 2]
-            AKW[I, 0] = AKW[I, 1]
-            AKW[I, M - 1] = AKW[I, M - 2]
-            AKN[I, 0] = AKN[I, 1]
-            AKN[I, M - 1] = AKN[I, M - 2]
-            AKS[I, 0] = AKS[I, 1]
-            AKS[I, M - 1] = AKS[I, M - 2]
-
+            AKP[I, 0] = AKP[I, 1];       AKP[I, M - 1] = AKP[I, M - 2]
+            AKE_coeff[I, 0] = AKE_coeff[I, 1]; AKE_coeff[I, M - 1] = AKE_coeff[I, M - 2]
+            AKW[I, 0] = AKW[I, 1];       AKW[I, M - 1] = AKW[I, M - 2]
+            AKN[I, 0] = AKN[I, 1];       AKN[I, M - 1] = AKN[I, M - 2]
+            AKS_coeff[I, 0] = AKS_coeff[I, 1]; AKS_coeff[I, M - 1] = AKS_coeff[I, M - 2]
         for J in range(1, M - 1):
-            AKP[0, J] = AKP[1, J]
-            AKP[N - 1, J] = AKP[N - 2, J]
-            AKE_coeff[0, J] = AKE_coeff[1, J]
-            AKE_coeff[N - 1, J] = AKE_coeff[N - 2, J]
-            AKW[0, J] = AKW[1, J]
-            AKW[N - 1, J] = AKW[N - 2, J]
-            AKN[0, J] = AKN[1, J]
-            AKN[N - 1, J] = AKN[N - 2, J]
-            AKS[0, J] = AKS[1, J]
-            AKS[N - 1, J] = AKS[N - 2, J]
+            AKP[0, J] = AKP[1, J];       AKP[N - 1, J] = AKP[N - 2, J]
+            AKE_coeff[0, J] = AKE_coeff[1, J]; AKE_coeff[N - 1, J] = AKE_coeff[N - 2, J]
+            AKW[0, J] = AKW[1, J];       AKW[N - 1, J] = AKW[N - 2, J]
+            AKN[0, J] = AKN[1, J];       AKN[N - 1, J] = AKN[N - 2, J]
+            AKS_coeff[0, J] = AKS_coeff[1, J]; AKS_coeff[N - 1, J] = AKS_coeff[N - 2, J]
 
         # COEFICIENTES AL
         for I in range(N - 1):
@@ -272,43 +245,27 @@ while NITER < 500:
                 AEL[I, J] = AKE_coeff[I, J] * DY / DTETA
                 AWL[I, J] = AKW[I, J] * DY / DTETA
                 ANL[I, J] = AKN[I, J] * DTETA / DY
-                ASL[I, J] = AKS[I, J] * DTETA / DY
+                ASL[I, J] = AKS_coeff[I, J] * DTETA / DY
 
-                SP[I, J] = -OMEGA * DY * (1.0 - F[I, J]) * F_5[I + 1, J] if I + 1 < N else -OMEGA * DY * (1.0 - F[I, J]) * F_5[I, J]
+                SP[I, J] = -OMEGA * DY * (1.0 - F[I, J]) * F_5[I + 1, J]
 
-                if I == 0:
-                    SC[I, J] = OMEGA * DY * (F_5[I - 1, J] * (1.0 + (1.0 - F[N - 2, J]) * FI[N - 2, J]) - F_5[I + 1, J])
-                else:
-                    SC[I, J] = OMEGA * DY * (F_5[I - 1, J] * (1.0 + (1.0 - F[I, J]) * FI[I - 1, J]) - F_5[I + 1, J] if I + 1 < N else F_5[I, J])
+                SC[I, J] = OMEGA * DY * (F_5[I - 1, J] * (1.0 + (1.0 - F[I, J]) * FI[I - 1, J]) - F_5[I + 1, J])
 
-        # CORRECOES DAS BORDAS AL:
+        # CORRECOES DAS BORDAS AL
         for I in range(N):
-            AEL[I, 0] = AEL[I, 1]
-            AEL[I, M - 1] = AEL[I, M - 2]
-            AWL[I, 0] = AWL[I, 1]
-            AWL[I, M - 1] = AWL[I, M - 2]
-            ANL[I, 0] = ANL[I, 1]
-            ANL[I, M - 1] = ANL[I, M - 2]
-            ASL[I, 0] = ASL[I, 1]
-            ASL[I, M - 1] = ASL[I, M - 2]
-            SC[I, 0] = SC[I, 1]
-            SC[I, M - 1] = SC[I, M - 2]
-            SP[I, 0] = SP[I, 1]
-            SP[I, M - 1] = SP[I, M - 2]
-
+            AEL[I, 0] = AEL[I, 1]; AEL[I, M - 1] = AEL[I, M - 2]
+            AWL[I, 0] = AWL[I, 1]; AWL[I, M - 1] = AWL[I, M - 2]
+            ANL[I, 0] = ANL[I, 1]; ANL[I, M - 1] = ANL[I, M - 2]
+            ASL[I, 0] = ASL[I, 1]; ASL[I, M - 1] = ASL[I, M - 2]
+            SC[I, 0] = SC[I, 1];   SC[I, M - 1] = SC[I, M - 2]
+            SP[I, 0] = SP[I, 1];   SP[I, M - 1] = SP[I, M - 2]
         for J in range(M):
-            AEL[0, J] = AEL[1, J]
-            AEL[N - 1, J] = AEL[N - 2, J]
-            AWL[0, J] = AWL[1, J]
-            AWL[N - 1, J] = AWL[N - 2, J]
-            ANL[0, J] = ANL[1, J]
-            ANL[N - 1, J] = ANL[N - 2, J]
-            ASL[0, J] = ASL[1, J]
-            ASL[N - 1, J] = ASL[N - 2, J]
-            SC[0, J] = SC[1, J]
-            SC[N - 1, J] = SC[N - 2, J]
-            SP[0, J] = SP[1, J]
-            SP[N - 1, J] = SP[N - 2, J]
+            AEL[0, J] = AEL[1, J]; AEL[N - 1, J] = AEL[N - 2, J]
+            AWL[0, J] = AWL[1, J]; AWL[N - 1, J] = AWL[N - 2, J]
+            ANL[0, J] = ANL[1, J]; ANL[N - 1, J] = ANL[N - 2, J]
+            ASL[0, J] = ASL[1, J]; ASL[N - 1, J] = ASL[N - 2, J]
+            SC[0, J] = SC[1, J];   SC[N - 1, J] = SC[N - 2, J]
+            SP[0, J] = SP[1, J];   SP[N - 1, J] = SP[N - 2, J]
 
         # COEFICIENTES A
         for I in range(N - 1):
@@ -317,64 +274,54 @@ while NITER < 500:
                     AE[I, J] = AEL[I, J] * F[I, J]
                 else:
                     AE[I, J] = AEL[I, J] * F[I + 1, J]
-
                 if I == 0:
                     AW[I, J] = AWL[I, J] * F[N - 2, J]
                 else:
                     AW[I, J] = AWL[I, J] * F[I - 1, J]
-
                 AN[I, J] = ANL[I, J] * F[I, J + 1]
-
                 if J == 0:
                     AS[I, J] = ASL[I, J] * 1.0
                 else:
                     AS[I, J] = ASL[I, J] * F[I, J - 1]
 
-        # CORRECOES DAS BORDAS A:
+        # CORRECOES DAS BORDAS A
         for J in range(M):
-            AE[N - 1, J] = AE[N - 2, J]
-            AW[N - 1, J] = AW[N - 2, J]
-            AS[N - 1, J] = AS[N - 2, J]
-            AN[N - 1, J] = AN[N - 2, J]
-
+            AE[N - 1, J] = AE[N - 2, J]; AW[N - 1, J] = AW[N - 2, J]
+            AS[N - 1, J] = AS[N - 2, J]; AN[N - 1, J] = AN[N - 2, J]
         for I in range(N):
-            AE[I, M - 1] = AE[I, M - 2]
-            AW[I, M - 1] = AW[I, M - 2]
-            AS[I, M - 1] = AS[I, M - 2]
-            AN[I, M - 1] = AN[I, M - 2]
+            AE[I, M - 1] = AE[I, M - 2]; AW[I, M - 1] = AW[I, M - 2]
+            AS[I, M - 1] = AS[I, M - 2]; AN[I, M - 1] = AN[I, M - 2]
 
     else:
+        # --------------------------------------------------------
         # 2a. PARTE: SOLUCAO DAS INTEGRAIS PARA VISCOSIDADE MI VARIAVEL
+        # --------------------------------------------------------
 
-        # CALCULO DE f_11: INTEGRAL DE 0 A Z
+        # f_11: INTEGRAL DE 0 A Z
         for I in range(N):
             for J in range(M):
                 ni_val = NI_GM[I, J]
-                fun_11 = lambda z, ni=ni_val: z / ni
-                F_11[I, J], _ = quad(fun_11, 0, HW[I])
+                F_11[I, J], _ = quad(lambda z, ni=ni_val: z / ni, 0, HW[I])
 
-        # CALCULO DE f_11_h: INTEGRAL DE 0 A h
+        # f_11_h: INTEGRAL DE 0 A h
         for I in range(N):
-            for J in range(J + 1):  # MATLAB: for J=1:1:J (self-referencing)
-                ni_val = NI_GM[I, J]
-                fun_11_h = lambda z, ni=ni_val: z / ni
-                F_11_h[I, J], _ = quad(fun_11_h, 0, HW[I])
+            for J_idx in range(M):
+                ni_val = NI_GM[I, J_idx]
+                F_11_h[I, J_idx], _ = quad(lambda z, ni=ni_val: z / ni, 0, HW[I])
 
-        # CALCULO DE f_22: INTEGRAL DE 0 A Z
+        # f_22: INTEGRAL DE 0 A Z
         for I in range(N):
             for J in range(M):
                 ni_val = NI_GM[I, J]
-                fun_22 = lambda z, ni=ni_val: z / (z * ni) if z != 0 else 0
-                F_22[I, J], _ = quad(fun_22, 0, HW[I])
+                F_22[I, J], _ = quad(lambda z, ni=ni_val: 1.0 / ni if z != 0 else 0, 0, HW[I])
 
-        # CALCULO DE f_22_h: INTEGRAL DE 0 A h
+        # f_22_h: INTEGRAL DE 0 A h
         for I in range(N):
-            for J in range(J + 1):
-                ni_val = NI_GM[I, J]
-                fun_22_h = lambda z, ni=ni_val: z / (z * ni) if z != 0 else 0
-                F_22_h[I, J], _ = quad(fun_22_h, 0, HW[I])
+            for J_idx in range(M):
+                ni_val = NI_GM[I, J_idx]
+                F_22_h[I, J_idx], _ = quad(lambda z, ni=ni_val: 1.0 / ni if z != 0 else 0, 0, HW[I])
 
-        # CALCULO DE f_33:
+        # f_33
         for I in range(N):
             for J in range(M):
                 if F_22_h[I, M - 1] != 0:
@@ -382,35 +329,37 @@ while NITER < 500:
                 else:
                     F_33[I, J] = F_11[I, J]
 
-        # CALCULO DE f_44: INTEGRAL DE 0 A H
+        # f_44: INTEGRAL DE 0 A H
         for I in range(N):
             for J in range(M):
                 ni_val = NI_GM[I, J]
                 def fun_44(z, ni=ni_val):
                     if z == 0 or ni == 0:
                         return 0.0
-                    return (z / ni) + ((z / ni) / (z / (z * ni))) * (z / (z * ni))
+                    return (z / ni) + ((z / ni) / (1.0 / ni)) * (1.0 / ni)
                 F_44[I, J], _ = quad(fun_44, 0, HW[I])
 
-        # CALCULO DE f_55: INTEGRAL DE 0 A Z
+        # f_55: INTEGRAL DE 0 A Z
+        # MATLAB captures F_22_h(I,J) and NI_GM(I,J) at define-time (I=N,J=M)
+        # so ALL cells use F_22_h(N,M) and NI_GM(N,M) — replicate this behavior
+        f22h_captured = F_22_h[N - 1, M - 1]
+        ni_captured = NI_GM[N - 1, M - 1]
         for I in range(N):
             for J in range(M):
-                ni_val = NI_GM[I, J]
-                f22h_val = F_22_h[I, J]
-                def fun_55(z, ni=ni_val, f22h=f22h_val):
+                def fun_55(z, ni=ni_captured, f22h=f22h_captured):
                     if z == 0 or ni == 0 or f22h == 0:
                         return 0.0
-                    return (1.0 / f22h) * (z / (z * ni))
+                    return (1.0 / f22h) * (1.0 / ni)
                 F_55[I, J], _ = quad(fun_55, 0, HW[I])
 
-        # CALCULO DE GAMA-PONTO
+        # GAMA-PONTO
         for I in range(N):
             for J in range(M):
                 f11_val = F_11[I, J]
                 f22_val = F_22[I, J]
                 if f22_val != 0:
                     termo011[I, J] = (FI[I, J] / DTETA) * (HH3D[I, O - 1] + f11_val / f22_val) + (U / f22_val)
-                    termo022[I, J] = (FI[I, J] / DY) * (HH3D[I, J if J < O else O - 1] + f11_val / f22_val)
+                    termo022[I, J] = (FI[I, J] / DY) * (HH3D[I, J] + f11_val / f22_val)
                 else:
                     termo011[I, J] = 0.0
                     termo022[I, J] = 0.0
@@ -421,7 +370,7 @@ while NITER < 500:
                     termo033[I, J] = 0.0
                 GM_PO2[I, J] = np.sqrt(termo033[I, J])
 
-        # NI_GM2 (Herschel-Bulkley)
+        # NI_GM2
         for I in range(N):
             for J in range(M):
                 gm_val = GM_PO2[I, J]
@@ -434,34 +383,28 @@ while NITER < 500:
         for I in range(1, N - 1):
             for J in range(1, M - 1):
                 AKP[I, J] = F_44[I, J]
-                AKW[I, J] = (2.0 * F_44[I - 1, J] * F_44[I, J]) / (F_44[I - 1, J] + F_44[I, J]) if (F_44[I - 1, J] + F_44[I, J]) != 0 else 0
-                AKE_coeff[I, J] = (2.0 * F_44[I + 1, J] * F_44[I, J]) / (F_44[I + 1, J] + F_44[I, J]) if (F_44[I + 1, J] + F_44[I, J]) != 0 else 0
-                AKN[I, J] = (2.0 * F_44[I, J + 1] * F_44[I, J]) / (F_44[I, J + 1] + F_44[I, J]) if (F_44[I, J + 1] + F_44[I, J]) != 0 else 0
-                AKS[I, J] = (2.0 * F_44[I, J - 1] * F_44[I, J]) / (F_44[I, J - 1] + F_44[I, J]) if (F_44[I, J - 1] + F_44[I, J]) != 0 else 0
+                denom = F_44[I - 1, J] + F_44[I, J]
+                AKW[I, J] = (2.0 * F_44[I - 1, J] * F_44[I, J]) / denom if denom != 0 else 0
+                denom = F_44[I + 1, J] + F_44[I, J]
+                AKE_coeff[I, J] = (2.0 * F_44[I + 1, J] * F_44[I, J]) / denom if denom != 0 else 0
+                denom = F_44[I, J + 1] + F_44[I, J]
+                AKN[I, J] = (2.0 * F_44[I, J + 1] * F_44[I, J]) / denom if denom != 0 else 0
+                denom = F_44[I, J - 1] + F_44[I, J]
+                AKS_coeff[I, J] = (2.0 * F_44[I, J - 1] * F_44[I, J]) / denom if denom != 0 else 0
 
+        # CORRECOES DAS BORDAS AK (non-Newtonian: full range, M col = col 1)
         for I in range(N):
-            AKP[I, 0] = AKP[I, 1]
-            AKP[I, M - 1] = AKP[I, 0]
-            AKE_coeff[I, 0] = AKE_coeff[I, 1]
-            AKE_coeff[I, M - 1] = AKE_coeff[I, 0]
-            AKW[I, 0] = AKW[I, 1]
-            AKW[I, M - 1] = AKW[I, 0]
-            AKN[I, 0] = AKN[I, 1]
-            AKN[I, M - 1] = AKN[I, 0]
-            AKS[I, 0] = AKS[I, 1]
-            AKS[I, M - 1] = AKS[I, 0]
-
+            AKP[I, 0] = AKP[I, 1];       AKP[I, M - 1] = AKP[I, 0]
+            AKE_coeff[I, 0] = AKE_coeff[I, 1]; AKE_coeff[I, M - 1] = AKE_coeff[I, 0]
+            AKW[I, 0] = AKW[I, 1];       AKW[I, M - 1] = AKW[I, 0]
+            AKN[I, 0] = AKN[I, 1];       AKN[I, M - 1] = AKN[I, 0]
+            AKS_coeff[I, 0] = AKS_coeff[I, 1]; AKS_coeff[I, M - 1] = AKS_coeff[I, 0]
         for J in range(M):
-            AKP[0, J] = AKP[1, J]
-            AKP[N - 1, J] = AKP[N - 2, J]
-            AKE_coeff[0, J] = AKE_coeff[1, J]
-            AKE_coeff[N - 1, J] = AKE_coeff[N - 2, J]
-            AKW[0, J] = AKW[1, J]
-            AKW[N - 1, J] = AKW[N - 2, J]
-            AKN[0, J] = AKN[1, J]
-            AKN[N - 1, J] = AKN[N - 2, J]
-            AKS[0, J] = AKS[1, J]
-            AKS[N - 1, J] = AKS[N - 2, J]
+            AKP[0, J] = AKP[1, J];       AKP[N - 1, J] = AKP[N - 2, J]
+            AKE_coeff[0, J] = AKE_coeff[1, J]; AKE_coeff[N - 1, J] = AKE_coeff[N - 2, J]
+            AKW[0, J] = AKW[1, J];       AKW[N - 1, J] = AKW[N - 2, J]
+            AKN[0, J] = AKN[1, J];       AKN[N - 1, J] = AKN[N - 2, J]
+            AKS_coeff[0, J] = AKS_coeff[1, J]; AKS_coeff[N - 1, J] = AKS_coeff[N - 2, J]
 
         # COEFICIENTES AL (parte nao-Newtoniana)
         for I in range(N - 1):
@@ -473,104 +416,82 @@ while NITER < 500:
                 AEL[I, J] = AKE_coeff[I, J] * DY / DTETA
                 AWL[I, J] = AKW[I, J] * DY / DTETA
                 ANL[I, J] = AKN[I, J] * DTETA / DY
-                ASL[I, J] = AKS[I, J] * DTETA / DY
+                ASL[I, J] = AKS_coeff[I, J] * DTETA / DY
 
-                i_next = I + 1 if I + 1 < N else I
-                SP[I, J] = -OMEGA * DY * (1.0 - F[I, J]) * F_55[i_next, J]
+                SP[I, J] = -OMEGA * DY * (1.0 - F[I, J]) * F_55[I + 1, J]
 
-                if I == 0:
-                    SC[I, J] = OMEGA * DY * (F_55[I - 1, J] * (1.0 + (1.0 - F[N - 2, J]) * FI[N - 2, J]) - F_55[i_next, J])
-                else:
-                    i_prev = I - 1
-                    SC[I, J] = OMEGA * DY * (F_55[i_prev, J] * (1.0 + (1.0 - F[I - 1, J]) * FI[I - 1, J]) - F_55[i_next, J])
+                SC[I, J] = OMEGA * DY * (F_55[I - 1, J] * (1.0 + (1.0 - F[I - 1, J]) * FI[I - 1, J]) - F_55[I + 1, J])
 
+        # CORRECOES DAS BORDAS AL (non-Newtonian: M col = col 1)
         for I in range(N):
-            AEL[I, 0] = AEL[I, 1]
-            AEL[I, M - 1] = AEL[I, 0]
-            AWL[I, 0] = AWL[I, 1]
-            AWL[I, M - 1] = AWL[I, 0]
-            ANL[I, 0] = ANL[I, 1]
-            ANL[I, M - 1] = ANL[I, 0]
-            ASL[I, 0] = ASL[I, 1]
-            ASL[I, M - 1] = ASL[I, 0]
-            SC[I, 0] = SC[I, 1]
-            SC[I, M - 1] = SC[I, 0]
-            SP[I, 0] = SP[I, 1]
-            SP[I, M - 1] = SP[I, 0]
-
+            AEL[I, 0] = AEL[I, 1]; AEL[I, M - 1] = AEL[I, 0]
+            AWL[I, 0] = AWL[I, 1]; AWL[I, M - 1] = AWL[I, 0]
+            ANL[I, 0] = ANL[I, 1]; ANL[I, M - 1] = ANL[I, 0]
+            ASL[I, 0] = ASL[I, 1]; ASL[I, M - 1] = ASL[I, 0]
+            SC[I, 0] = SC[I, 1];   SC[I, M - 1] = SC[I, 0]
+            SP[I, 0] = SP[I, 1];   SP[I, M - 1] = SP[I, 0]
         for J in range(M):
-            AEL[0, J] = AEL[1, J]
-            AEL[N - 1, J] = AEL[N - 2, J]
-            AWL[0, J] = AWL[1, J]
-            AWL[N - 1, J] = AWL[N - 2, J]
-            ANL[0, J] = ANL[1, J]
-            ANL[N - 1, J] = ANL[N - 2, J]
-            ASL[0, J] = ASL[1, J]
-            ASL[N - 1, J] = ASL[N - 2, J]
-            SC[0, J] = SC[1, J]
-            SC[N - 1, J] = SC[N - 2, J]
-            SP[0, J] = SP[1, J]
-            SP[N - 1, J] = SP[N - 2, J]
+            AEL[0, J] = AEL[1, J]; AEL[N - 1, J] = AEL[N - 2, J]
+            AWL[0, J] = AWL[1, J]; AWL[N - 1, J] = AWL[N - 2, J]
+            ANL[0, J] = ANL[1, J]; ANL[N - 1, J] = ANL[N - 2, J]
+            ASL[0, J] = ASL[1, J]; ASL[N - 1, J] = ASL[N - 2, J]
+            SC[0, J] = SC[1, J];   SC[N - 1, J] = SC[N - 2, J]
+            SP[0, J] = SP[1, J];   SP[N - 1, J] = SP[N - 2, J]
 
         # COEFICIENTES A (parte nao-Newtoniana)
         for I in range(N - 1):
             for J in range(M - 1):
                 if I == N - 2:
-                    AE[I, J] = AEL[I, J] * F[0, J]
+                    AE[I, J] = AEL[I, J] * F[0, J]  # MATLAB: F(1,J)
                 else:
                     AE[I, J] = AEL[I, J] * F[I + 1, J]
-
                 if I == 0:
                     AW[I, J] = AWL[I, J] * F[N - 2, J]
                 else:
                     AW[I, J] = AWL[I, J] * F[I - 1, J]
-
                 AN[I, J] = ANL[I, J] * F[I, J + 1]
-
                 if J == 0:
                     AS[I, J] = ASL[I, J] * 1.0
                 else:
                     AS[I, J] = ASL[I, J] * F[I, J - 1]
 
-        # CORRECOES DAS BORDAS (parte nao-Newtoniana)
+        # CORRECOES DAS BORDAS A (non-Newtonian: different structure)
         for J in range(M):
-            AW[N - 1, J] = AE[0, J]
-            AW[N - 1, J] = AW[N - 1, J]
-            AW[0, J] = AW[1, J]
-            AE[N - 1, J] = AW[0, J]
-            AS[N - 1, J] = AS[1, J]
-            AN[N - 1, J] = AN[1, J]
-
+            AW[N - 1, J] = AE[0, J]       # MATLAB: AW(N,J)=AE(1,J)
+            AW[N - 1, J] = AW[N - 1, J]   # no-op
+            AW[0, J] = AW[1, J]            # MATLAB: AW(1,J)=AW(2,J)
+            AE[N - 1, J] = AW[0, J]        # MATLAB: AE(N,J)=AW(1,J)
+            AS[N - 1, J] = AS[1, J]         # MATLAB: AS(N,J)=AS(2,J)
+            AN[N - 1, J] = AN[1, J]         # MATLAB: AN(N,J)=AN(2,J)
         for I in range(N):
-            AE[I, M - 1] = AE[I, 0]
-            AW[I, M - 1] = AW[I, 0]
-            AS[I, 0] = AS[I, 1]
-            AS[I, M - 1] = AS[I, 1]
-            AN[I, M - 1] = AN[I, 0]
-            AN[I, M - 2] = AS[I, 0]
+            AE[I, M - 1] = AE[I, 0]        # MATLAB: AE(I,M)=AE(I,1)
+            AW[I, M - 1] = AW[I, 0]        # MATLAB: AW(I,M)=AW(I,1)
+            AS[I, 0] = AS[I, 1]             # MATLAB: AS(I,1)=AS(I,2)
+            AS[I, M - 1] = AS[I, 1]         # MATLAB: AS(I,M)=AS(I,2)
+            AN[I, M - 1] = AN[I, 0]         # MATLAB: AN(I,M)=AN(I,1)
+            AN[I, M - 2] = AS[I, 0]         # MATLAB: AN(I,M-1)=AS(I,1)
 
-    # ================================================================
+    # ============================================================
     # 6 CONDICOES DE CONTORNO
-    # ================================================================
-    # J=0 (MATLAB J=1) and JJ=M-2 (MATLAB JJ=M-1)
-    J_bc = 0
-    JJ_bc = M - 2
+    # ============================================================
+    J_bc = 0       # MATLAB J=1
+    JJ_bc = M - 2  # MATLAB JJ=M-1
     for I in range(N - 1):
         SC[I, J_bc] = SC[I, J_bc] + AS[I, J_bc] * FICONT
         SC[I, JJ_bc] = SC[I, JJ_bc] + AN[I, JJ_bc] * FICONT
         AN[I, JJ_bc] = 0.0
         AS[I, J_bc] = 0.0
 
-    # ================================================================
+    # ============================================================
     # 7 MONTAGEM FINAL DOS COEFICIENTES AP
-    # ================================================================
+    # ============================================================
     for I in range(N - 1):
         for J in range(M - 1):
             AP[I, J] = (AEL[I, J] + AWL[I, J] + ANL[I, J] + ASL[I, J]) * F[I, J] - SP[I, J]
 
-    # ================================================================
+    # ============================================================
     # 8 SOLUCAO DO SISTEMA DE EQUACOES - TDMA CICLICO
-    # ================================================================
+    # ============================================================
     for KL in range(NPASS):
         for J in range(M - 1):
             for I in range(N - 1):
@@ -602,7 +523,6 @@ while NITER < 500:
                     FF[I] = 0.0
                     GG[I] = 0.0
 
-            # MATLAB index N-1 -> Python index N-2
             P_tdma[0] = AA[N - 2]
             Q_tdma[0] = BB[N - 2]
             R_tdma[0] = DD[N - 2]
@@ -612,7 +532,7 @@ while NITER < 500:
                 Q_tdma[I] = Q_tdma[I - 1] * EE[I - 1]
                 R_tdma[I] = R_tdma[I - 1] + Q_tdma[I - 1] * GG[I - 1]
 
-            idx = N - 3  # MATLAB N-2 -> Python N-3
+            idx = N - 3
             TERM2 = P_tdma[idx] - (Q_tdma[idx] + CC[N - 2]) * (EE[idx] + FF[idx])
             if TERM2 != 0:
                 TERM1 = (Q_tdma[idx] + CC[N - 2]) * GG[idx] + R_tdma[idx]
@@ -631,15 +551,12 @@ while NITER < 500:
 
     for I in range(N):
         FI[I, M - 1] = FI[I, 0]
-
     for J in range(M):
         FI[N - 1, J] = FI[0, J]
 
-    # ================================================================
+    # ============================================================
     # 9 DETERMINACAO DE F E SUBRELAXACAO
-    # ================================================================
-
-    # 9.A DETERMINACAO DE F
+    # ============================================================
     for I in range(N):
         for J in range(M):
             FOLD[I, J] = F[I, J]
@@ -651,7 +568,6 @@ while NITER < 500:
             else:
                 FNEW[I, J] = 1.0
 
-    # 9.B SUB-RELAXACAO de F
     BETA = 0.01
     for I in range(N):
         for J in range(M):
@@ -661,16 +577,16 @@ while NITER < 500:
     for I in range(N - 1):
         for J in range(M - 1):
             FINEW[I, J] = FI[I, J]
-
     for I in range(N - 1):
         for J in range(M - 1):
             FI[I, J] = ALFA * FINEW[I, J] + (1.0 - ALFA) * FIOLD[I, J]
 
-    # ================================================================
+    # ============================================================
     # 10 CALCULO DOS RESIDUOS
-    # ================================================================
+    # ============================================================
     RESOR = 0.0
 
+    # Interior: MATLAB I=2:N-2, J=2:M-2 -> Python I=1:N-2, J=1:M-2
     for I in range(1, N - 2):
         for J in range(1, M - 2):
             RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[I + 1, J]
@@ -678,7 +594,7 @@ while NITER < 500:
                     - AS[I, J] * FI[I, J - 1] - SC[I, J])
             RESOR += RESS * RESS
 
-    # I=0 (MATLAB I=1)
+    # I=0, J=1..M-3
     I = 0
     for J in range(1, M - 2):
         RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[I + 1, J]
@@ -686,20 +602,21 @@ while NITER < 500:
                 - AS[I, J] * FI[I, J - 1] - SC[I, J])
         RESOR += RESS * RESS
 
-    I = 0
-    J = 0
+    # I=0, J=0
+    I = 0; J = 0
     RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[I + 1, J]
             - AW[I, J] * FI[N - 2, J] - AN[I, J] * FI[I, J + 1]
             - AS[I, J] * FICONT - SC[I, J])
     RESOR += RESS * RESS
 
-    I = 0
-    J = M - 2
+    # I=0, J=M-2
+    I = 0; J = M - 2
     RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[I + 1, J]
             - AW[I, J] * FI[N - 2, J] - AN[I, J] * FICONT
             - AS[I, J] * FI[I, J - 1] - SC[I, J])
     RESOR += RESS * RESS
 
+    # I=N-2, J=1..M-3
     I = N - 2
     for J in range(1, M - 2):
         RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[0, J]
@@ -707,20 +624,21 @@ while NITER < 500:
                 - AS[I, J] * FI[I, J - 1] - SC[I, J])
         RESOR += RESS**2
 
-    I = N - 2
-    J = 0
+    # I=N-2, J=0
+    I = N - 2; J = 0
     RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[0, J]
             - AW[I, J] * FI[I - 1, J] - AN[I, J] * FI[I, J + 1]
             - AS[I, J] * FICONT - SC[I, J])
     RESOR += RESS**2
 
-    I = N - 2
-    J = M - 2
+    # I=N-2, J=M-2
+    I = N - 2; J = M - 2
     RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[0, J]
             - AW[I, J] * FI[I - 1, J] - AN[I, J] * FICONT
             - AS[I, J] * FI[I, J - 1] - SC[I, J])
     RESOR += RESS**2
 
+    # J=0, I=1..N-3
     J = 0
     for I in range(1, N - 2):
         RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[I + 1, J]
@@ -728,6 +646,7 @@ while NITER < 500:
                 - AS[I, J] * FICONT - SC[I, J])
         RESOR += RESS * RESS
 
+    # J=M-2, I=1..N-3
     J = M - 2
     for I in range(1, N - 2):
         RESS = (AP[I, J] * FI[I, J] - AE[I, J] * FI[I + 1, J]
@@ -738,7 +657,7 @@ while NITER < 500:
     RESOR = np.sqrt(RESOR)
     print(f"  RESOR = {RESOR}")
 
-    # VERIFICAR VALOR DE NI_GM
+    # NI_GM check at end of iteration
     if NITER < 200:
         for I in range(N):
             for J in range(M):
@@ -782,7 +701,7 @@ print(f"\nCapacidade de Carga (LCC) = {LCC}")
 TVLNN = np.zeros((N, M))
 for I in range(1, N - 1):
     for J in range(1, M - 1):
-        TVLNN[I, J] = -F_4[I, J] * (
+        TVLNN[I, J] = -F_44[I, J] * (
             ((PD[I, J + 1] - PD[I, J]) / (PA * DY))
             - ((PD[I, J] - PD[I, J - 1]) / (PA * DY))
         )
@@ -793,7 +712,7 @@ for I in range(1, N - 1):
 TAUX = np.zeros((N, M))
 for I in range(1, N - 1):
     for J in range(1, M - 1):
-        TAUX[I, J] = (F_5[I, J] * ((PD[I + 1, J] - PD[I - 1, J]) / PA * DTETA)) - ((U / 1000.0) / 3.0 * F_5[I, J])
+        TAUX[I, J] = (F_55[I, J] * ((PD[I + 1, J] - PD[I - 1, J]) / PA * DTETA)) - ((U / 1000.0) / 3.0 * F_55[I, J])
 
 FFr = np.trapezoid(np.trapezoid(TAUX, axis=1), axis=0)
 print(f"Forca de Friccao (FFr) = {FFr}")
@@ -809,7 +728,7 @@ for I in range(N):
 FFr = np.trapezoid(np.trapezoid(TAUX, axis=1), axis=0)
 
 # ============================================================
-# 15 PLOTAGEM DOS RESULTADOS
+# 16 PLOTAGEM DOS RESULTADOS
 # ============================================================
 t_end = time.process_time()
 print(f"\nCPU time: {t_end - t_start:.4f} s")
